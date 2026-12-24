@@ -65,6 +65,68 @@ fn test_validate() {
 }
 
 #[test]
+fn test_serde_unknown_keys() {
+    let json = r#"{
+        "unknown_obj": {"nested": [1, 2, {"deep": true}]},
+        "unknown_arr": [1, "two", null],
+        "unknown_null": null,
+        "unknown_str": "not a number",
+        "a": 42
+    }"#;
+
+    let optional: OptionalDict<Key, u32> = serde_json::from_str(json).unwrap();
+    assert_eq!(optional.len(), 1);
+    assert_eq!(optional[Key::A], Some(42));
+    assert_eq!(optional[Key::B], None);
+
+    let err = serde_json::from_str::<RequiredDict<Key, u32>>(json).unwrap_err();
+    assert_eq!(err.to_string(), "Missing keys: b");
+
+    let required_json = r#"{
+        "unknown_obj": {"k": "v"},
+        "b": 2,
+        "unknown_arr": [true, false],
+        "a": 1,
+        "unknown_null": null
+    }"#;
+
+    let required: RequiredDict<Key, u32> = serde_json::from_str(required_json).unwrap();
+    assert_eq!(required[Key::A], 1);
+    assert_eq!(required[Key::B], 2);
+}
+
+#[test]
+fn test_serde_unknown_keys_skip_value_deserialization() {
+    #[derive(Debug, PartialEq)]
+    struct Positive(u32);
+
+    impl<'de> Deserialize<'de> for Positive {
+        fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+            let value = u32::deserialize(deserializer)?;
+            if value == 0 {
+                return Err(serde::de::Error::custom("must be positive"));
+            }
+            Ok(Self(value))
+        }
+    }
+
+    let json = r#"{
+        "unknown_invalid": 0,
+        "unknown_obj": {"x": 1},
+        "a": 1,
+        "b": 2
+    }"#;
+
+    let optional: OptionalDict<Key, Positive> = serde_json::from_str(json).unwrap();
+    assert_eq!(optional[Key::A], Some(Positive(1)));
+    assert_eq!(optional[Key::B], Some(Positive(2)));
+
+    let required: RequiredDict<Key, Positive> = serde_json::from_str(json).unwrap();
+    assert_eq!(required[Key::A], Positive(1));
+    assert_eq!(required[Key::B], Positive(2));
+}
+
+#[test]
 fn test_macro() {
     let dict_1 = required_dict! {
         Key::A | Key::B => 20,

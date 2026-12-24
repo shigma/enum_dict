@@ -479,7 +479,7 @@ macro_rules! optional_dict {
 
 #[cfg(feature = "serde")]
 mod serde_impl {
-    use serde::de::{DeserializeSeed, MapAccess, Visitor};
+    use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, Visitor};
     use serde::ser::SerializeMap;
     use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
@@ -530,10 +530,10 @@ mod serde_impl {
         fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
             let mut dict = OptionalDict::<K, V>::new();
             while let Some(key) = map.next_key_seed(KeyMatcher(PhantomData::<K>))? {
-                let value = map.next_value()?;
-                // ignore unknown keys
                 if let Some(index) = key {
-                    dict.inner.as_mut()[index] = Some(value);
+                    dict.inner.as_mut()[index] = Some(map.next_value()?);
+                } else {
+                    map.next_value::<IgnoredAny>()?;
                 }
             }
             Ok(dict)
